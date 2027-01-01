@@ -1,0 +1,1 @@
+var e={siteUrl:`https://d31universe.com/`,appUrl:`https://d31universe.com/`,sitePath:`/`},t=e.siteUrl,n=e.appUrl,r=e.sitePath;export{r as n,t as r,n as t};
