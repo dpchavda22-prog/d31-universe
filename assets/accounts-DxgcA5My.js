@@ -1,1 +1,0 @@
-export{r as adoptSupabaseUser}from"./boot-BVBCfeBU.js";
