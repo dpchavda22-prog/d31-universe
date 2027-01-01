@@ -1,0 +1,55 @@
+name: Deploy d31universe.com
+# Builds this source with siteUrl https://d31universe.com/ (site.config.json) and publishes dist/ to gh-pages.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-domain
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore binary assets (stored as base64 text)
+        run: |
+          cd binary-assets
+          find . -name '*.b64' | while read f; do t="../${f#./}"; t="${t%.b64}"; mkdir -p "$(dirname "$t")"; base64 -d "$f" > "$t"; done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests — a failure stops the deploy
+        run: npm test
+        env:
+          NODE_OPTIONS: --experimental-strip-types
+      - name: Build for https://d31universe.com/
+        run: npm run build
+        timeout-minutes: 8
+        env:
+          # Public browser configuration already served by the live app (same Supabase project).
+          VITE_SUPABASE_URL: https://otdiundzundtsxpdxxqh.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_5yp2Slpheq8aOXa9pgCtKw_wTXkhQVj
+      - name: Latest knowledge feed + video previews (reuse the ones on the Play Store site; never blocks a deploy)
+        continue-on-error: true
+        run: |
+          LIVE=https://chavdadarshh-a11y.github.io/d31-universe-pro/
+          curl -fsSL "${LIVE}knowledge/posts.json" -o dist/knowledge/posts.json || true
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          node scripts/make-previews.mjs --posts dist/knowledge/posts.json --out dist/knowledge/previews --reuse "${LIVE}knowledge/previews/"
+      - name: Service-worker version per deploy
+        run: |
+          sed -i "s/^const VERSION = '\(d31-v[0-9.]*\)[^']*'/const VERSION = '\1-${GITHUB_SHA::7}'/" dist/sw.js
+          grep -m1 "const VERSION" dist/sw.js
+      - run: |
+          touch dist/.nojekyll
+          printf 'd31universe.com\n' > dist/CNAME
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          cname: d31universe.com
